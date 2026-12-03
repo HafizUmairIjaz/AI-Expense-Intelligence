@@ -1,0 +1,30 @@
+
+LINEAR REGRESSION MODEL EVALUATION
+==================================
+
+Dataset Records: 9
+
+Model: Linear Regression
+
+Training Months: 7
+Testing Months: 2
+
+Training Period: 2024-01 to 2024-07
+Testing Period: 2024-08 to 2024-09
+
+MAE: 658.25
+MSE: 434096.55
+RMSE: 658.86
+R2 Score: -594.9098
+MAPE: 6.23%
+
+Baseline MAE: 160.34
+
+NOTE:
+Only two test observations are available.
+Therefore, evaluation metrics, especially R2,
+are highly sensitive and should be interpreted
+with caution.
+
+The evaluation model was trained on the first
+seven months. The saved final model was not changed.

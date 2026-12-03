@@ -1,0 +1,33 @@
+date,description,category,amount,anomaly_score
+2024-11-15,fever medicine purchase,Healthcare,18.5,0.03156990682147853
+2024-11-15,pharmacy prescription refill,Healthcare,22.0,0.027224476145356835
+2024-11-15,pain relief tablets,Healthcare,12.0,0.04465844896255511
+2024-11-15,cough syrup from pharmacy,Healthcare,9.5,0.05247309736379713
+2024-11-15,coffee and sandwich,Food,11.5,0.022024832794487303
+2024-11-15,bakery bread and pastries,Food,14.0,0.008446680754765512
+2024-11-15,fresh fruit purchase,Food,16.0,0.0004780081233255462
+2024-11-15,breakfast at cafe,Food,13.0,0.018613368858916846
+2024-11-15,city bus fare,Transportation,3.0,0.06254792296977452
+2024-11-15,taxi ride to office,Transportation,16.0,0.0024467522586724133
+2024-11-15,car parking fee,Transportation,8.0,0.04244400474026111
+2024-11-15,ride sharing trip,Transportation,12.0,0.03343931088490437
+2024-11-15,highway toll payment,Transportation,6.5,0.046622913931613996
+2024-11-15,subway travel ticket,Transportation,4.0,0.05548781384809642
+2024-11-15,monthly water bill,Housing,25.0,0.014666920725493915
+2024-11-15,home cleaning supplies,Housing,22.0,0.025356368442074007
+2024-11-15,school stationery supplies,Education,18.0,0.03085459605216545
+2024-11-15,notebook and pens purchase,Education,12.0,0.04730922281795491
+2024-11-15,library membership fee,Education,20.0,0.019792490235861826
+2024-11-15,cinema movie ticket,Entertainment,15.0,0.005418369147738633
+2024-11-15,monthly music streaming subscription,Entertainment,11.0,0.02056623896349563
+2024-11-15,video streaming subscription,Entertainment,14.0,0.006886610485296152
+2024-11-15,museum entry ticket,Entertainment,18.0,0.0022060749057815077
+2024-11-15,online game subscription,Entertainment,10.0,0.022752794315903713
+2024-11-15,mobile phone accessories,Shopping,25.0,0.025795535847167983
+2024-11-15,home decor shopping,Shopping,32.0,0.005711924950258407
+2024-11-15,gift shop purchase,Shopping,27.0,0.014590068024363245
+2024-11-15,personal grooming supplies,Personal,16.0,0.005383441650504861
+2024-11-15,personal care toiletries,Personal,14.0,0.011448886796025404
+2024-11-15,postage and shipping fee,Miscellaneous,12.0,0.023383474386628023
+2024-11-15,document photocopy charges,Miscellaneous,5.0,0.04451240009918733
+2024-11-15,luggage storage service,Miscellaneous,14.0,0.017159966061516152

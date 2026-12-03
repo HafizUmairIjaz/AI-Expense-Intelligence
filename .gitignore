@@ -1,0 +1,11 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.db
+*.sqlite
+*.sqlite3
+dataset/user_expenses.csv
+dataset/budgets.json
+.env
+.vscode/

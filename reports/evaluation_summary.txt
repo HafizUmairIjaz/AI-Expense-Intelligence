@@ -1,0 +1,26 @@
+
+EXPENSE CLASSIFICATION MODEL EVALUATION
+=======================================
+
+Dataset Records: 638
+Training Records: 510
+Testing Records: 128
+Number of Categories: 11
+
+Model: TF-IDF + Logistic Regression
+
+Accuracy: 0.9375
+Macro Precision: 0.9417
+Macro Recall: 0.9364
+Macro F1-Score: 0.9364
+
+Weighted Precision: 0.9445
+Weighted Recall: 0.9375
+Weighted F1-Score: 0.9384
+
+Macro ROC-AUC: 0.9971
+Micro ROC-AUC: 0.9971
+Micro Average Precision: 0.9811
+
+Correct Predictions: 120
+Incorrect Predictions: 8

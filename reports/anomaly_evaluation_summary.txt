@@ -1,0 +1,26 @@
+
+ISOLATION FOREST ANOMALY EVALUATION
+===================================
+
+Dataset Records: 638
+
+Model: Isolation Forest
+Estimators: 100
+Contamination: 0.05
+Random State: 42
+
+Normal Records: 606
+Anomaly Records: 32
+
+Normal Percentage: 94.98%
+Anomaly Percentage: 5.02%
+
+Silhouette Score: 0.48219442166870524
+
+NOTE:
+No verified anomaly ground-truth labels are available.
+Therefore, Accuracy, Precision, Recall and F1-score
+cannot be reliably calculated.
+
+Silhouette Score is a diagnostic cluster-separation
+measure, not anomaly detection accuracy.

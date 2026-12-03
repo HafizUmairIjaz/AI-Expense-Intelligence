@@ -1,0 +1,129 @@
+Description,Actual Category,Predicted Category,Correct
+winter jacket purchase,Shopping,Shopping,True
+new smartphone,Shopping,Shopping,True
+hotel booking,Miscellaneous,Miscellaneous,True
+breakfast at cafe,Food,Miscellaneous,False
+veterinary check-up,Miscellaneous,Miscellaneous,True
+e-book download,Education,Education,True
+health insurance premium,Healthcare,Healthcare,True
+textbook purchase,Education,Education,True
+"coffee at sloan, sims and davis",Food,Food,True
+rainy day fund deposit,Savings/Investments,Savings/Investments,True
+lunch at mcdonald's,Food,Food,True
+video game purchase,Entertainment,Entertainment,True
+home decor items,Shopping,Shopping,True
+card balance transfer,Debt Payments,Debt Payments,True
+sports equipment,Personal,Personal,True
+vehicle finance payment,Debt Payments,Debt Payments,True
+monthly mortgage payment,Housing,Housing,True
+health insurance premium,Healthcare,Healthcare,True
+travel insurance,Miscellaneous,Miscellaneous,True
+taxi fare,Transportation,Transportation,True
+rainy day fund deposit,Savings/Investments,Savings/Investments,True
+rent for apartment,Housing,Housing,True
+online course fee,Education,Education,True
+supermarket run,Food,Food,True
+textbook purchase,Education,Education,True
+monthly rent payment,Housing,Housing,True
+personal loan installment,Debt Payments,Debt Payments,True
+textbook purchase,Education,Education,True
+mobile phone accessories,Shopping,Housing,False
+haircut and styling,Personal,Personal,True
+internet service,Housing,Housing,True
+transfer to emergency savings,Savings/Investments,Savings/Investments,True
+holiday shopping,Shopping,Shopping,True
+school stationery,Education,Education,True
+lyft trip,Transportation,Transportation,True
+amazon prime renewal,Entertainment,Entertainment,True
+e-book download,Education,Education,True
+theme park admission,Entertainment,Entertainment,True
+casual wear purchase,Personal,Personal,True
+quick bite at mcdonald's,Food,Food,True
+spa treatment,Personal,Personal,True
+prescription refill,Healthcare,Healthcare,True
+gas station fill-up,Transportation,Transportation,True
+rainy day fund deposit,Savings/Investments,Savings/Investments,True
+ride sharing trip,Transportation,Transportation,True
+theater show,Entertainment,Entertainment,True
+laptop upgrade,Shopping,Shopping,True
+kitchen household items,Housing,Shopping,False
+new work outfit,Personal,Personal,True
+art supplies,Entertainment,Entertainment,True
+travel insurance,Miscellaneous,Miscellaneous,True
+museum entry ticket,Entertainment,Transportation,False
+monthly mortgage payment,Housing,Housing,True
+gas station fill-up,Transportation,Transportation,True
+specialist consultation,Healthcare,Healthcare,True
+theater show,Entertainment,Entertainment,True
+pet food purchase,Miscellaneous,Miscellaneous,True
+lyft trip,Transportation,Transportation,True
+mortgage loan installment,Debt Payments,Housing,False
+charitable donation,Miscellaneous,Miscellaneous,True
+charitable donation,Miscellaneous,Miscellaneous,True
+manicure/pedicure,Personal,Personal,True
+amazon prime renewal,Entertainment,Entertainment,True
+monthly train pass,Transportation,Transportation,True
+smart home device,Shopping,Shopping,True
+prescription refill,Healthcare,Healthcare,True
+lyft trip,Transportation,Transportation,True
+notebook and pens purchase,Education,Shopping,False
+netflix monthly fee,Entertainment,Entertainment,True
+student loan payment,Debt Payments,Debt Payments,True
+student loan payment,Debt Payments,Debt Payments,True
+weekly grocery shopping,Food,Food,True
+theater performance ticket,Entertainment,Entertainment,True
+transfer to emergency savings,Savings/Investments,Savings/Investments,True
+"coffee at morris, stewart and johnson",Food,Food,True
+transfer to emergency savings,Savings/Investments,Savings/Investments,True
+movie tickets,Entertainment,Entertainment,True
+kitchenware purchase,Shopping,Shopping,True
+over-the-counter medicines,Healthcare,Healthcare,True
+travel insurance,Miscellaneous,Miscellaneous,True
+lyft trip,Transportation,Transportation,True
+dentist appointment,Healthcare,Healthcare,True
+flight tickets,Miscellaneous,Miscellaneous,True
+supermarket run,Food,Food,True
+electric car charging,Transportation,Transportation,True
+e-book download,Education,Education,True
+monthly transit pass,Transportation,Transportation,True
+health insurance premium,Healthcare,Healthcare,True
+stock portfolio investment,Savings/Investments,Savings/Investments,True
+water bill,Housing,Housing,True
+cryptocurrency buy,Savings/Investments,Savings/Investments,True
+annual check-up,Healthcare,Healthcare,True
+sports equipment,Personal,Personal,True
+annual health checkup,Healthcare,Healthcare,True
+dinner at mcdonald's,Food,Food,True
+clothing alteration service,Personal,Housing,False
+concert tickets,Entertainment,Entertainment,True
+dinner at mcdonald's,Food,Food,True
+personal loan installment,Debt Payments,Debt Payments,True
+book buying,Entertainment,Entertainment,True
+online course fee,Education,Education,True
+gym membership fee,Personal,Personal,True
+dinner at mcdonald's,Food,Food,True
+fresh produce purchase,Food,Food,True
+unexpected expense,Miscellaneous,Miscellaneous,True
+concert tickets,Entertainment,Entertainment,True
+over-the-counter medicines,Healthcare,Healthcare,True
+monthly credit card payment,Debt Payments,Debt Payments,True
+book buying,Entertainment,Entertainment,True
+salon haircut appointment,Personal,Healthcare,False
+home decor items,Shopping,Shopping,True
+charitable donation,Miscellaneous,Miscellaneous,True
+supermarket run,Food,Food,True
+car loan monthly payment,Debt Payments,Debt Payments,True
+home loan installment,Housing,Housing,True
+home decor items,Shopping,Shopping,True
+401(k) contribution,Savings/Investments,Savings/Investments,True
+home decor items,Shopping,Shopping,True
+miscellaneous household service,Miscellaneous,Miscellaneous,True
+dinner at mcdonald's,Food,Food,True
+monthly mortgage payment,Housing,Housing,True
+subway travel ticket,Transportation,Transportation,True
+birthday gift for friend,Shopping,Shopping,True
+rainy day fund deposit,Savings/Investments,Savings/Investments,True
+manicure/pedicure,Personal,Personal,True
+gym membership fee,Personal,Personal,True
+rent for apartment,Housing,Housing,True
+mutual fund contribution,Savings/Investments,Savings/Investments,True

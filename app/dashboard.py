@@ -4,17 +4,19 @@ import pandas as pd
 import numpy as np
 import joblib
 import calendar
+import re
 import sys
 from pathlib import Path
 from datetime import date
+
+import plotly.express as px
+import plotly.graph_objects as go
 
 # =====================================================
 # 1. PROJECT CONFIGURATION + SQLITE DATABASE
 # =====================================================
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-
-# Make project root available for importing src.database
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
@@ -28,42 +30,34 @@ from src.database import (
     save_category_budget,
     get_category_budgets,
     get_all_budgets,
-    delete_month as db_delete_month
+    delete_month as db_delete_month,
 )
 
 DATA_PATH = BASE_DIR / "dataset"
 MODEL_PATH = BASE_DIR / "models"
-
 DATA_PATH.mkdir(exist_ok=True)
 MODEL_PATH.mkdir(exist_ok=True)
-
-# Create tables safely. This does not re-import CSV/JSON on every rerun.
 create_tables()
 
 CATEGORIES = [
-    "Food",
-    "Transportation",
-    "Shopping",
-    "Personal",
-    "Healthcare",
-    "Education",
-    "Entertainment",
-    "Housing",
-    "Savings/Investments",
-    "Debt Payments",
-    "Miscellaneous"
+    "Food", "Transportation", "Shopping", "Personal", "Healthcare",
+    "Education", "Entertainment", "Housing", "Savings/Investments",
+    "Debt Payments", "Miscellaneous",
 ]
 
-EXPENSE_COLUMNS = [
-    "id", "date", "description", "category",
-    "amount", "anomaly_status"
-]
+CATEGORY_ICONS = {
+    "Food": "🍔", "Transportation": "🚗", "Shopping": "🛍️", "Personal": "💅",
+    "Healthcare": "🏥", "Education": "🎓", "Entertainment": "🎬",
+    "Housing": "🏠", "Savings/Investments": "💰", "Debt Payments": "💳",
+    "Miscellaneous": "📦",
+}
 
-st.set_page_config(
-    page_title="AI Expense Intelligence",
-    page_icon="💎",
-    layout="wide"
-)
+EXPENSE_COLUMNS = ["id", "date", "description", "category", "amount", "anomaly_status"]
+
+PALETTE = ["#6366f1", "#22d3ee", "#f472b6", "#fbbf24", "#34d399", "#fb7185",
+           "#a78bfa", "#60a5fa", "#f97316", "#2dd4bf", "#e879f9"]
+
+st.set_page_config(page_title="AI Expense Intelligence", page_icon="💎", layout="wide")
 
 # =====================================================
 # 2. CUSTOM CSS
@@ -72,79 +66,102 @@ st.set_page_config(
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif;
-}
+html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 
 .stApp {
-    background: #0b1120;
+    background:
+        radial-gradient(circle at 10% 0%, rgba(99,102,241,.18), transparent 40%),
+        radial-gradient(circle at 90% 10%, rgba(34,211,238,.12), transparent 40%),
+        #0b1120;
     color: #f1f5f9;
 }
-
 [data-testid="stSidebar"] {
-    background: #111b2e;
+    background: linear-gradient(180deg, #111b2e 0%, #0d1526 100%);
+    border-right: 1px solid #22304a;
 }
+h1, h2, h3 { color: #f8fafc; letter-spacing: -0.02em; }
 
+/* Page header */
+.page-header {
+    padding: 22px 26px; border-radius: 18px; margin-bottom: 18px;
+    background: linear-gradient(120deg, rgba(99,102,241,.35), rgba(34,211,238,.15));
+    border: 1px solid rgba(148,163,184,.2);
+    animation: fadeIn .5s ease;
+}
+.page-header h1 { margin: 0; font-size: 1.9rem; }
+.page-header p  { margin: 4px 0 0; color: #cbd5e1; }
+
+/* KPI cards */
+.kpi {
+    background: linear-gradient(145deg, #17243a, #121c30);
+    border: 1px solid #293b55; border-radius: 16px; padding: 18px 20px;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    animation: fadeIn .5s ease;
+}
+.kpi:hover { transform: translateY(-4px); border-color: #6366f1;
+             box-shadow: 0 10px 28px rgba(99,102,241,.25); }
+.kpi .icon  { font-size: 1.4rem; }
+.kpi .label { color: #94a3b8; font-size: .8rem; text-transform: uppercase;
+              letter-spacing: .06em; margin-top: 6px; }
+.kpi .value { font-size: 1.6rem; font-weight: 800; color: #f8fafc; }
+.kpi .sub   { font-size: .8rem; color: #94a3b8; }
+.kpi.good .value { color: #34d399; }
+.kpi.bad  .value { color: #fb7185; }
+
+/* Chips / badges */
+.chip { display:inline-block; padding: 3px 10px; border-radius: 999px;
+        font-size: .75rem; font-weight: 600; background:#1e2c46; color:#c7d2fe;
+        border:1px solid #334768; margin-right: 6px; }
+.chip.red { background:#3b1d2a; color:#fda4af; border-color:#6b2a3f; }
+.chip.green { background:#143528; color:#6ee7b7; border-color:#1f5a41; }
+
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] { gap: 6px; }
+.stTabs [data-baseweb="tab"] {
+    background: #131e33; border-radius: 10px 10px 0 0; padding: 8px 18px;
+}
+.stTabs [aria-selected="true"] { background: #1f2f4d !important; }
+
+/* Buttons / forms */
+.stButton button, .stDownloadButton button, div[data-testid="stFormSubmitButton"] button {
+    border-radius: 10px; font-weight: 600; transition: all .15s ease;
+}
+.stButton button:hover, .stDownloadButton button:hover { transform: translateY(-2px); }
+div[data-testid="stForm"], div[data-testid="stExpander"] {
+    background: #111b2e; border-radius: 14px; border: 1px solid #293b55;
+}
 [data-testid="stMetric"] {
-    background: #17243a;
-    padding: 18px;
-    border-radius: 12px;
-    border: 1px solid #293b55;
+    background: #17243a; padding: 16px; border-radius: 12px; border: 1px solid #293b55;
 }
 
-h1, h2, h3 {
-    color: #f8fafc;
-}
-
-.stButton button {
-    border-radius: 9px;
-    font-weight: 600;
-}
-
-div[data-testid="stForm"] {
-    background: #111b2e;
-    padding: 20px;
-    border-radius: 12px;
-    border: 1px solid #293b55;
-}
-
+@keyframes fadeIn { from {opacity:0; transform: translateY(8px);} to {opacity:1; transform:none;} }
 </style>
 """, unsafe_allow_html=True)
 
 # =====================================================
-# 3. SQLITE DATABASE DATA LOADING
+# 3. DATA LOADING
 # =====================================================
 
 def load_expenses():
-
     records = get_all_expenses()
     df = pd.DataFrame(records, columns=EXPENSE_COLUMNS)
-
     if df.empty:
         return pd.DataFrame(columns=EXPENSE_COLUMNS).assign(
             date=pd.Series(dtype="datetime64[ns]"),
-            amount=pd.Series(dtype="float64")
+            amount=pd.Series(dtype="float64"),
         )
-
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
     df["amount"] = pd.to_numeric(df["amount"], errors="coerce")
     df = df.dropna(subset=["date", "amount"])
-
     return df.reset_index(drop=True)
 
 
 def load_budgets():
-
     result = {}
-
     for record in get_all_budgets():
         month = record["month"]
-        result[month] = {
-            "total": float(record["total"]),
-            "categories": get_category_budgets(month)
-        }
-
+        result[month] = {"total": float(record["total"]),
+                         "categories": get_category_budgets(month)}
     return result
 
 
@@ -152,80 +169,120 @@ personal_df = load_expenses()
 budgets = load_budgets()
 
 # =====================================================
-# 5. MODEL LOADING
+# 4. MODEL LOADING
 # =====================================================
 
 @st.cache_resource
 def load_models():
-
     models = {}
-
-    model_files = {
-        "classifier": "expense_classifier.pkl",
-        "anomaly": "expense_anomaly.pkl",
-        "regression": "expense_regression.pkl"
-    }
-
-    for key, filename in model_files.items():
-
+    files = {"classifier": "expense_classifier.pkl",
+             "anomaly": "expense_anomaly.pkl",
+             "regression": "expense_regression.pkl"}
+    for key, filename in files.items():
         path = MODEL_PATH / filename
-
         if path.exists():
-
             try:
                 models[key] = joblib.load(path)
-
             except Exception:
                 models[key] = None
-
         else:
             models[key] = None
-
     return models
 
 
 models = load_models()
-
 classifier = models.get("classifier")
 anomaly_model = models.get("anomaly")
 regression_model = models.get("regression")
 
+
+@st.cache_data
+def load_training_max():
+    path = BASE_DIR / "dataset" / "cleaned_expenses.csv"
+    return float(pd.read_csv(path)["amount"].max())
+
 # =====================================================
-# 6. HELPER FUNCTIONS
+# 5. HELPER FUNCTIONS
 # =====================================================
 
 def month_key(selected_date):
-
     return selected_date.strftime("%Y-%m")
 
 
 def get_month_data(month):
-
     if personal_df.empty:
         return personal_df.copy()
-
-    return personal_df[
-        personal_df["date"].dt.strftime("%Y-%m") == month
-    ].copy()
+    return personal_df[personal_df["date"].dt.strftime("%Y-%m") == month].copy()
 
 
 def get_month_budget(month):
-
-    return budgets.get(
-        month,
-        {"total": 0, "categories": {}}
-    )
+    return budgets.get(month, {"total": 0, "categories": {}})
 
 
 def format_money(value):
-
     return f"Rs. {value:,.2f}"
+
+
+def available_months():
+    months = set(budgets.keys())
+    if not personal_df.empty:
+        months.update(personal_df["date"].dt.strftime("%Y-%m").tolist())
+    months.add(date.today().strftime("%Y-%m"))
+    return sorted(months, reverse=True)
+
+
+def month_label(month):
+    year, month_number = map(int, month.split("-"))
+    return f"{calendar.month_name[month_number]} {year}"
+
+
+def show_page_header(title, subtitle):
+    st.markdown(
+        f'<div class="page-header"><h1>{title}</h1><p>{subtitle}</p></div>',
+        unsafe_allow_html=True,
+    )
+    # Flash message shown after a rerun (e.g. after saving)
+    msg = st.session_state.pop("flash", None)
+    if msg:
+        st.toast(msg, icon="✅")
+        st.success(msg)
+
+
+def flash(message):
+    st.session_state["flash"] = message
+
+
+def kpi(label, value, sub="", icon="", tone=""):
+    st.markdown(
+        f'<div class="kpi {tone}"><div class="icon">{icon}</div>'
+        f'<div class="label">{label}</div><div class="value">{value}</div>'
+        f'<div class="sub">{sub}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def style_fig(fig, height=380):
+    fig.update_layout(
+        height=height,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter", color="#e2e8f0"),
+        margin=dict(l=10, r=10, t=40, b=10),
+        legend=dict(bgcolor="rgba(0,0,0,0)"),
+        hoverlabel=dict(bgcolor="#1e293b", font_size=13),
+        colorway=PALETTE,
+    )
+    fig.update_xaxes(gridcolor="rgba(148,163,184,.12)", zeroline=False)
+    fig.update_yaxes(gridcolor="rgba(148,163,184,.12)", zeroline=False)
+    return fig
+
+
+def month_selector(label="📅 Select Month", key=None):
+    return st.selectbox(label, available_months(), format_func=month_label, key=key)
 
 
 def classify_expense_description(description, confidence_threshold=0.35):
     """Classify common expenses with keyword rules, then use the trained ML model."""
-    import re
-
     text = str(description).strip().lower()
 
     if len(text) < 2 or not any(ch.isalpha() for ch in text):
@@ -234,63 +291,40 @@ def classify_expense_description(description, confidence_threshold=0.35):
     if classifier is None:
         return None, 0.0, "Classification model is not available."
 
-    # Common phrases are handled before the ML model because short descriptions
-    # can receive low TF-IDF confidence even when their meaning is clear.
     # A score of -1.0 identifies a keyword-rule match; it is NOT an ML probability.
     keyword_rules = {
-        "Food": [
-            "grocery", "groceries", "supermarket", "vegetables", "fruits",
-            "restaurant", "dinner", "lunch", "breakfast", "food", "meal",
-            "food delivery", "takeaway"
-        ],
-        "Housing": [
-            "electricity", "electric bill", "electricity bill", "utility bill",
-            "rent", "mortgage", "water bill", "gas bill", "home repair",
-            "house repair"
-        ],
-        "Transportation": [
-            "taxi", "uber", "careem", "petrol", "fuel", "bus fare",
-            "train fare", "metro", "parking", "toll", "transport fare",
-            "ride fare"
-        ],
-        "Healthcare": [
-            "fever", "flu", "cough", "headache", "migraine", "toothache",
-            "allergy", "infection", "medicine", "medication", "doctor",
-            "hospital", "clinic", "pharmacy", "tablet", "syrup", "injection",
-            "treatment", "checkup", "check up", "prescription", "dental",
-            "dentist", "blood test", "lab test", "x ray", "x-ray", "xray",
-            "ambulance", "surgery", "medical bill", "health insurance",
-            "vaccination", "vaccine", "physiotherapy", "paracetamol",
-            "panadol", "antibiotic", "painkiller", "bandage", "medical test",
-            "medical fee", "cold medicine"
-        ],
-        "Education": [
-            "tuition", "textbook", "school fee", "college fee",
-            "university fee", "course fee", "school supplies", "course book"
-        ],
-        "Entertainment": [
-            "movie", "cinema", "concert", "gaming", "video game",
-            "entertainment", "netflix subscription", "music subscription"
-        ],
-        "Shopping": [
-            "clothes", "clothing", "shoes", "shopping", "electronics",
-            "accessories", "online shopping"
-        ],
-        "Debt Payments": [
-            "loan payment", "debt payment", "credit card payment",
-            "loan installment", "loan repayment"
-        ],
-        "Savings/Investments": [
-            "savings", "investment", "stock purchase", "mutual fund",
-            "ira deposit", "emergency savings"
-        ],
-        "Personal": [
-            "haircut", "salon", "personal care", "gym membership",
-            "beauty products", "personal grooming"
-        ]
+        "Food": ["grocery", "groceries", "supermarket", "vegetables", "fruits",
+                 "restaurant", "dinner", "lunch", "breakfast", "food", "meal",
+                 "food delivery", "takeaway"],
+        "Housing": ["electricity", "electric bill", "electricity bill", "utility bill",
+                    "rent", "mortgage", "water bill", "gas bill", "home repair",
+                    "house repair"],
+        "Transportation": ["taxi", "uber", "careem", "petrol", "fuel", "bus fare",
+                           "train fare", "metro", "parking", "toll", "transport fare",
+                           "ride fare"],
+        "Healthcare": ["fever", "flu", "cough", "headache", "migraine", "toothache",
+                       "allergy", "infection", "medicine", "medication", "doctor",
+                       "hospital", "clinic", "pharmacy", "tablet", "syrup", "injection",
+                       "treatment", "checkup", "check up", "prescription", "dental",
+                       "dentist", "blood test", "lab test", "x ray", "x-ray", "xray",
+                       "ambulance", "surgery", "medical bill", "health insurance",
+                       "vaccination", "vaccine", "physiotherapy", "paracetamol",
+                       "panadol", "antibiotic", "painkiller", "bandage", "medical test",
+                       "medical fee", "cold medicine"],
+        "Education": ["tuition", "textbook", "school fee", "college fee",
+                      "university fee", "course fee", "school supplies", "course book"],
+        "Entertainment": ["movie", "cinema", "concert", "gaming", "video game",
+                          "entertainment", "netflix subscription", "music subscription"],
+        "Shopping": ["clothes", "clothing", "shoes", "shopping", "electronics",
+                     "accessories", "online shopping"],
+        "Debt Payments": ["loan payment", "debt payment", "credit card payment",
+                          "loan installment", "loan repayment"],
+        "Savings/Investments": ["savings", "investment", "stock purchase", "mutual fund",
+                                "ira deposit", "emergency savings"],
+        "Personal": ["haircut", "salon", "personal care", "gym membership",
+                     "beauty products", "personal grooming"],
     }
 
-    # Match complete words/phrases to avoid accidental partial-word matches.
     for category, keywords in keyword_rules.items():
         for keyword in keywords:
             pattern = r"(?<![a-z0-9])" + re.escape(keyword) + r"(?![a-z0-9])"
@@ -298,7 +332,6 @@ def classify_expense_description(description, confidence_threshold=0.35):
                 return category, -1.0, None
 
     try:
-        # Reject descriptions that have no overlap with the model vocabulary.
         vectorizer = None
         if hasattr(classifier, "named_steps"):
             for step in classifier.named_steps.values():
@@ -317,7 +350,6 @@ def classify_expense_description(description, confidence_threshold=0.35):
 
         prediction = classifier.predict([text])[0]
         confidence = 1.0
-
         if hasattr(classifier, "predict_proba"):
             confidence = float(np.max(classifier.predict_proba([text])[0]))
 
@@ -329,1401 +361,847 @@ def classify_expense_description(description, confidence_threshold=0.35):
                 f"AI confidence is too low ({confidence:.1%}). "
                 "Enter a more detailed description or select a category manually."
             )
-
         return prediction, confidence, None
 
     except Exception as error:
         return None, 0.0, f"Could not classify this description: {error}"
 
 
-
 def get_anomaly_status(amount, category):
-
     if anomaly_model is None:
         return "Not Checked"
-
     try:
         amount = float(amount)
-
         if not np.isfinite(amount) or amount <= 0:
             return "Not Checked"
 
-        # Load historical training data
-        dataset_path = (
-            Path(__file__).resolve().parent.parent
-            / "dataset"
-            / "cleaned_expenses.csv"
-        )
-
-        training_df = pd.read_csv(dataset_path)
-
-        # Flag expenses above the historical maximum
-        historical_max = float(training_df["amount"].max())
-
-        if amount > historical_max:
+        if amount > load_training_max():
             return "Anomaly"
 
-        # Isolation Forest prediction
-        input_data = pd.DataFrame({
-            "log_amount": [np.log1p(amount)],
-            "category": [category]
-        })
-
+        input_data = pd.DataFrame({"log_amount": [np.log1p(amount)],
+                                   "category": [category]})
         prediction = anomaly_model.predict(input_data)[0]
-
         return "Anomaly" if prediction == -1 else "Normal"
-
     except Exception as e:
         print("Anomaly Detection Error:", e)
         return "Not Checked"
 
 
-
 def add_expense(expense_date, description, category, amount):
-
     anomaly_status = get_anomaly_status(float(amount), category)
-
     db_add_expense(
         expense_date.strftime("%Y-%m-%d") if hasattr(expense_date, "strftime") else str(expense_date),
-        description,
-        category,
-        float(amount),
-        anomaly_status
+        description, category, float(amount), anomaly_status,
     )
 
-
-def available_months():
-
-    months = set(budgets.keys())
-
-    if not personal_df.empty:
-
-        months.update(
-            personal_df["date"].dt.strftime("%Y-%m").tolist()
-        )
-
-    months.add(date.today().strftime("%Y-%m"))
-
-    return sorted(months, reverse=True)
-
-
-def month_label(month):
-
-    year, month_number = map(int, month.split("-"))
-
-    return f"{calendar.month_name[month_number]} {year}"
-
-
-def show_page_header(title, subtitle):
-
-    st.title(title)
-    st.caption(subtitle)
-    st.divider()
-
-
 # =====================================================
-# 7. SIDEBAR NAVIGATION
+# 6. SIDEBAR NAVIGATION
 # =====================================================
 
-st.sidebar.title("💎 AI Expense Intelligence")
+NAV = {
+    "🏠 Overview": "Overview",
+    "🗓️ Manage Months": "Manage Months",
+    "🎯 My Budget": "My Budget",
+    "➕ Add New Expense": "Add New Expense",
+    "🧾 Manage Expenses": "Manage Expenses",
+    "📊 Expense Analytics": "Expense Analytics",
+    "🤖 AI Classification": "AI Classification",
+    "🚨 Anomaly Detection": "Anomaly Detection",
+    "🔮 Future Prediction": "Future Prediction",
+}
+
+st.sidebar.markdown("## 💎 AI Expense Intelligence")
 st.sidebar.caption("Personal Finance Dashboard")
 
-page = st.sidebar.radio(
-    "Navigation",
-    [
-        "Overview",
-        "Manage Months",
-        "My Budget",
-        "Add New Expense",
-        "Manage Expenses",
-        "Expense Analytics",
-        "AI Classification",
-        "Anomaly Detection",
-        "Future Prediction"
-    ]
-)
+page = NAV[st.sidebar.radio("Navigation", list(NAV.keys()), label_visibility="collapsed")]
 
 st.sidebar.divider()
 
-st.sidebar.metric(
-    "Personal Transactions",
-    len(personal_df)
-)
+_this_month = date.today().strftime("%Y-%m")
+_m_df = get_month_data(_this_month)
+st.sidebar.markdown(f"**{month_label(_this_month)}**")
+c1, c2 = st.sidebar.columns(2)
+c1.metric("Transactions", len(_m_df))
+c2.metric("Spent", f"{_m_df['amount'].sum() / 1000:,.1f}k" if not _m_df.empty else "0")
+st.sidebar.caption(f"Total records: {len(personal_df)}")
 
 # =====================================================
-# 8. OVERVIEW
+# 7. OVERVIEW
 # =====================================================
 
 if page == "Overview":
 
-    show_page_header(
-        "Dashboard Overview",
-        "Your personal financial overview"
-    )
+    show_page_header("Dashboard Overview", "Your personal financial overview at a glance")
 
-    months = available_months()
-
-    selected_month = st.selectbox(
-        "Select Month",
-        months,
-        format_func=month_label
-    )
-
+    selected_month = month_selector()
     month_df = get_month_data(selected_month)
     month_budget = get_month_budget(selected_month)
 
     total_budget = float(month_budget.get("total", 0))
     total_spent = float(month_df["amount"].sum())
     remaining = total_budget - total_spent
+    pct = (total_spent / total_budget * 100) if total_budget > 0 else 0
 
-    col1, col2, col3, col4 = st.columns(4)
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        kpi("Monthly Budget", format_money(total_budget), "Your spending limit", "🎯")
+    with c2:
+        kpi("Total Spent", format_money(total_spent), f"{pct:.1f}% of budget", "💸",
+            "bad" if pct > 100 else "")
+    with c3:
+        kpi("Remaining", format_money(remaining),
+            "Over budget!" if remaining < 0 else "Still available", "🏦",
+            "bad" if remaining < 0 else "good")
+    with c4:
+        kpi("Transactions", len(month_df), "This month", "🧾")
 
-    col1.metric(
-        "Monthly Budget",
-        format_money(total_budget)
-    )
-
-    col2.metric(
-        "Total Spent",
-        format_money(total_spent)
-    )
-
-    col3.metric(
-        "Remaining",
-        format_money(remaining),
-        delta_color="normal"
-    )
-
-    col4.metric(
-        "Transactions",
-        len(month_df)
-    )
-
-    st.divider()
-
-    st.subheader("Monthly Budget Progress")
+    st.write("")
 
     if total_budget > 0:
+        g_col, s_col = st.columns([1, 1.4])
+        with g_col:
+            gauge = go.Figure(go.Indicator(
+                mode="gauge+number",
+                value=pct,
+                number={"suffix": "%", "font": {"size": 40}},
+                title={"text": "Budget Used"},
+                gauge={
+                    "axis": {"range": [0, max(120, pct)]},
+                    "bar": {"color": "#6366f1"},
+                    "steps": [
+                        {"range": [0, 60], "color": "rgba(52,211,153,.25)"},
+                        {"range": [60, 80], "color": "rgba(251,191,36,.25)"},
+                        {"range": [80, max(120, pct)], "color": "rgba(251,113,133,.25)"},
+                    ],
+                    "threshold": {"line": {"color": "#fb7185", "width": 4}, "value": 100},
+                },
+            ))
+            st.plotly_chart(style_fig(gauge, 300), use_container_width=True)
+        with s_col:
+            st.write("")
+            st.write("")
+            if total_spent > total_budget:
+                st.error("🚨 You have exceeded your monthly budget!")
+            elif pct >= 80:
+                st.warning("⚠️ You have used 80% or more of your budget.")
+            else:
+                st.success("✅ Your spending is within budget.")
 
-        progress = min(total_spent / total_budget, 1.0)
-
-        st.progress(progress)
-
-        st.write(
-            f"{(total_spent / total_budget) * 100:.1f}% budget used"
-        )
-
-        if total_spent > total_budget:
-            st.error("You have exceeded your monthly budget!")
-
-        elif progress >= 0.8:
-            st.warning("Warning: You have used 80% or more of your budget.")
-
-        else:
-            st.success("Your spending is within budget.")
-
+            days_in_month = calendar.monthrange(*map(int, selected_month.split("-")))[1]
+            daily_avg = total_spent / max(days_in_month, 1)
+            st.markdown(
+                f'<span class="chip">Avg/day: {format_money(daily_avg)}</span>'
+                f'<span class="chip">Left per day: '
+                f'{format_money(max(remaining, 0) / max(days_in_month, 1))}</span>',
+                unsafe_allow_html=True,
+            )
+            st.progress(min(total_spent / total_budget, 1.0))
     else:
-        st.info("Set your monthly budget from My Budget.")
+        st.info("💡 Set your monthly budget from **My Budget**.")
 
     st.divider()
 
     if month_df.empty:
-
-        st.info(
-            "No personal expenses found for this month. "
-            "Add your first expense to get started."
-        )
-
+        st.info("No personal expenses found for this month. Add your first expense to get started.")
     else:
+        tab1, tab2, tab3 = st.tabs(["📊 Categories", "📈 Daily Trend", "🧾 Transactions"])
 
-        col1, col2 = st.columns(2)
+        with tab1:
+            col1, col2 = st.columns(2)
+            cat = month_df.groupby("category")["amount"].sum().reset_index()
+            with col1:
+                fig = px.pie(cat, names="category", values="amount", hole=0.55,
+                             title="Spending Share")
+                fig.update_traces(textposition="inside", textinfo="percent+label",
+                                  hovertemplate="%{label}<br>Rs. %{value:,.0f}<extra></extra>")
+                st.plotly_chart(style_fig(fig), use_container_width=True)
+            with col2:
+                cat = cat.sort_values("amount")
+                fig = px.bar(cat, x="amount", y="category", orientation="h",
+                             color="category", title="Category-wise Spending")
+                fig.update_layout(showlegend=False)
+                st.plotly_chart(style_fig(fig), use_container_width=True)
 
-        with col1:
+        with tab2:
+            daily = month_df.groupby(month_df["date"].dt.date)["amount"].sum().reset_index()
+            daily.columns = ["date", "amount"]
+            daily["cumulative"] = daily["amount"].cumsum()
+            fig = go.Figure()
+            fig.add_bar(x=daily["date"], y=daily["amount"], name="Daily",
+                        marker_color="#6366f1")
+            fig.add_scatter(x=daily["date"], y=daily["cumulative"], name="Cumulative",
+                            mode="lines+markers", line=dict(color="#22d3ee", width=3))
+            if total_budget > 0:
+                fig.add_hline(y=total_budget, line_dash="dash", line_color="#fb7185",
+                              annotation_text="Budget")
+            fig.update_layout(title="Daily & Cumulative Spending", hovermode="x unified")
+            st.plotly_chart(style_fig(fig, 420), use_container_width=True)
 
-            st.subheader("Category-wise Spending")
-
-            category_data = (
-                month_df.groupby("category")["amount"]
-                .sum()
-                .sort_values(ascending=False)
+        with tab3:
+            top_n = st.slider("Show latest transactions", 5, 50, 10, step=5)
+            recent = month_df.sort_values("date", ascending=False).head(top_n)
+            st.dataframe(
+                recent[["date", "description", "category", "amount"]],
+                use_container_width=True, hide_index=True,
+                column_config={
+                    "date": st.column_config.DateColumn("Date", format="DD MMM YYYY"),
+                    "amount": st.column_config.NumberColumn("Amount", format="Rs. %.2f"),
+                },
             )
-
-            st.bar_chart(category_data)
-
-        with col2:
-
-            st.subheader("Daily Spending")
-
-            daily_data = (
-                month_df.groupby(
-                    month_df["date"].dt.date
-                )["amount"].sum()
-            )
-
-            st.line_chart(daily_data)
-
-        st.subheader("Recent Transactions")
-
-        recent = month_df.sort_values(
-            "date", ascending=False
-        ).head(10)
-
-        st.dataframe(
-            recent[
-                ["date", "description", "category", "amount"]
-            ],
-            use_container_width=True,
-            hide_index=True
-        )
 
 # =====================================================
-# 9. MANAGE MONTHS
+# 8. MANAGE MONTHS
 # =====================================================
 
 elif page == "Manage Months":
 
-    show_page_header(
-        "Manage Months",
-        "Create new months and manage existing monthly records"
-    )
+    show_page_header("Manage Months", "Create new months and manage existing monthly records")
 
     st.subheader("➕ Create New Month")
 
     with st.form("create_month_form"):
-
         new_month_date = st.date_input(
-            "Choose Month",
-            value=date.today(),
-            help="Select any date from the month you want to create."
+            "Choose Month", value=date.today(),
+            help="Select any date from the month you want to create.",
         )
-
-        create_month = st.form_submit_button(
-            "Create Month",
-            use_container_width=True
-        )
+        create_month = st.form_submit_button("Create Month", use_container_width=True)
 
         if create_month:
-
             new_month = month_key(new_month_date)
-
             if new_month in budgets or new_month in available_months():
-
-                st.warning(
-                    f"{month_label(new_month)} already exists."
-                )
-
+                st.warning(f"{month_label(new_month)} already exists.")
             else:
-
                 save_monthly_budget(new_month, 0)
                 budgets = load_budgets()
-
-                st.success(
-                    f"{month_label(new_month)} created successfully."
-                )
-
+                flash(f"{month_label(new_month)} created successfully.")
                 st.rerun()
 
     st.divider()
-
     st.subheader("📅 Existing Months")
 
-    months = available_months()
-
-    for month in months:
-
+    for month in available_months():
         month_df = get_month_data(month)
         month_budget = get_month_budget(month)
-
         total_spent = float(month_df["amount"].sum())
         total_budget = float(month_budget.get("total", 0))
+        used = (total_spent / total_budget * 100) if total_budget > 0 else 0
 
-        with st.expander(month_label(month)):
-
+        with st.expander(f"📆 {month_label(month)}  •  {len(month_df)} transactions"):
             col1, col2, col3 = st.columns(3)
-
             col1.metric("Budget", format_money(total_budget))
             col2.metric("Spent", format_money(total_spent))
             col3.metric("Transactions", len(month_df))
 
-            st.caption(
-                "Deleting a month will also delete its expenses and budget."
-            )
+            if total_budget > 0:
+                st.progress(min(used / 100, 1.0), text=f"{used:.1f}% used")
 
-            confirm_key = f"confirm_month_{month}"
-
+            st.caption("Deleting a month will also delete its expenses and budget.")
             confirmed = st.checkbox(
-                f"I understand that deleting {month_label(month)} "
-                "will permanently delete its records.",
-                key=confirm_key
+                f"I understand that deleting {month_label(month)} will permanently delete its records.",
+                key=f"confirm_month_{month}",
             )
-
-            if st.button(
-                f"Delete {month_label(month)}",
-                key=f"delete_month_{month}",
-                disabled=not confirmed
-            ):
-
+            if st.button(f"🗑️ Delete {month_label(month)}", key=f"delete_month_{month}",
+                         disabled=not confirmed):
                 db_delete_month(month)
                 personal_df = load_expenses()
                 budgets = load_budgets()
-
-                st.success(
-                    f"{month_label(month)} and its records deleted."
-                )
-
+                flash(f"{month_label(month)} and its records deleted.")
                 st.rerun()
 
 # =====================================================
-# 10. MY BUDGET
+# 9. MY BUDGET
 # =====================================================
 
 elif page == "My Budget":
 
-    show_page_header(
-        "My Budget",
-        "Set monthly and category-wise spending limits"
-    )
+    show_page_header("My Budget", "Set monthly and category-wise spending limits")
 
-    selected_month = st.selectbox(
-        "Select Month",
-        available_months(),
-        format_func=month_label
-    )
-
+    selected_month = month_selector()
     current_budget = get_month_budget(selected_month)
     category_budgets = current_budget.get("categories", {})
-
     month_df = get_month_data(selected_month)
 
-    with st.form("budget_form"):
+    tab_set, tab_track = st.tabs(["⚙️ Set Budget", "📉 Budget vs Spending"])
 
-        st.subheader("Total Monthly Budget")
+    with tab_set:
+        with st.form("budget_form"):
+            st.subheader("Total Monthly Budget")
+            total_budget_input = st.number_input(
+                "Monthly Budget (Rs.)", min_value=0.0,
+                value=float(current_budget.get("total", 0)), step=500.0,
+            )
 
-        total_budget_input = st.number_input(
-            "Monthly Budget (Rs.)",
-            min_value=0.0,
-            value=float(current_budget.get("total", 0)),
-            step=500.0
-        )
-
-        st.subheader("Category-wise Budgets")
-
-        new_category_budgets = {}
-
-        col1, col2 = st.columns(2)
-
-        for index, category in enumerate(CATEGORIES):
-
-            target_col = col1 if index % 2 == 0 else col2
-
-            with target_col:
-
-                new_category_budgets[category] = st.number_input(
-                    category,
-                    min_value=0.0,
-                    value=float(category_budgets.get(category, 0)),
-                    step=100.0,
-                    key=f"budget_{selected_month}_{category}"
-                )
-
-        save_budget = st.form_submit_button(
-            "Save Budget",
-            use_container_width=True
-        )
-
-        if save_budget:
-
-            category_total = sum(new_category_budgets.values())
-
-            if total_budget_input <= 0:
-
-                st.error("Please enter a monthly budget greater than zero.")
-
-            elif category_total > total_budget_input:
-
-                st.error(
-                    "Category budgets cannot exceed the total monthly budget."
-                )
-
-            else:
-
-                save_monthly_budget(selected_month, total_budget_input)
-
-                for category_name, category_amount in new_category_budgets.items():
-                    save_category_budget(
-                        selected_month,
-                        category_name,
-                        category_amount
+            st.subheader("Category-wise Budgets")
+            new_category_budgets = {}
+            col1, col2 = st.columns(2)
+            for index, category in enumerate(CATEGORIES):
+                with (col1 if index % 2 == 0 else col2):
+                    new_category_budgets[category] = st.number_input(
+                        f"{CATEGORY_ICONS[category]} {category}",
+                        min_value=0.0,
+                        value=float(category_budgets.get(category, 0)),
+                        step=100.0,
+                        key=f"budget_{selected_month}_{category}",
                     )
 
-                budgets = load_budgets()
+            save_budget = st.form_submit_button("💾 Save Budget", use_container_width=True)
 
-                st.success("Budget saved successfully!")
+            if save_budget:
+                category_total = sum(new_category_budgets.values())
+                if total_budget_input <= 0:
+                    st.error("Please enter a monthly budget greater than zero.")
+                elif category_total > total_budget_input:
+                    st.error("Category budgets cannot exceed the total monthly budget.")
+                else:
+                    save_monthly_budget(selected_month, total_budget_input)
+                    for name, amt in new_category_budgets.items():
+                        save_category_budget(selected_month, name, amt)
+                    budgets = load_budgets()
+                    flash("Budget saved successfully!")
+                    st.rerun()
 
-                st.rerun()
+    with tab_track:
+        total_budget = float(current_budget.get("total", 0))
+        total_spent = float(month_df["amount"].sum())
 
-    st.divider()
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            kpi("Budget", format_money(total_budget), icon="🎯")
+        with col2:
+            kpi("Spent", format_money(total_spent), icon="💸")
+        with col3:
+            kpi("Remaining", format_money(total_budget - total_spent), icon="🏦",
+                tone="good" if total_budget - total_spent >= 0 else "bad")
 
-    st.subheader("Budget Summary")
+        rows = []
+        for category in CATEGORIES:
+            limit = float(category_budgets.get(category, 0))
+            spent = float(month_df.loc[month_df["category"] == category, "amount"].sum())
+            if limit > 0 or spent > 0:
+                rows.append({"Category": category, "Budget": limit, "Spent": spent})
 
-    total_budget = float(current_budget.get("total", 0))
-    total_spent = float(month_df["amount"].sum())
+        st.write("")
+        if rows:
+            comp = pd.DataFrame(rows)
+            fig = go.Figure()
+            fig.add_bar(x=comp["Category"], y=comp["Budget"], name="Budget", marker_color="#6366f1")
+            fig.add_bar(x=comp["Category"], y=comp["Spent"], name="Spent", marker_color="#f472b6")
+            fig.update_layout(barmode="group", title="Budget vs Spent by Category")
+            st.plotly_chart(style_fig(fig), use_container_width=True)
 
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("Budget", format_money(total_budget))
-    col2.metric("Spent", format_money(total_spent))
-    col3.metric("Remaining", format_money(total_budget - total_spent))
-
-    for category in CATEGORIES:
-
-        limit = float(category_budgets.get(category, 0))
-
-        spent = float(
-            month_df.loc[
-                month_df["category"] == category, "amount"
-            ].sum()
-        )
-
-        if limit > 0:
-
-            st.write(f"**{category}** — {format_money(spent)} / {format_money(limit)}")
-
-            st.progress(min(spent / limit, 1.0))
-
-            if spent > limit:
-                st.error(f"{category} budget exceeded!")
+            for r in rows:
+                if r["Budget"] > 0:
+                    ratio = r["Spent"] / r["Budget"]
+                    st.write(f"**{CATEGORY_ICONS[r['Category']]} {r['Category']}** — "
+                             f"{format_money(r['Spent'])} / {format_money(r['Budget'])}")
+                    st.progress(min(ratio, 1.0))
+                    if ratio > 1:
+                        st.error(f"{r['Category']} budget exceeded!")
+        else:
+            st.info("No category budgets or spending for this month yet.")
 
 # =====================================================
-# 11. ADD NEW EXPENSE
+# 10. ADD NEW EXPENSE
 # =====================================================
 
 elif page == "Add New Expense":
 
-    show_page_header(
-        "Add New Expense",
-        "Record your personal daily expenses"
-    )
+    show_page_header("Add New Expense", "Record your daily expenses — AI can pick the category for you")
 
-    with st.form("add_expense_form"):
+    n = st.session_state.setdefault("form_n", 0)
 
-        expense_date = st.date_input("Expense Date", value=date.today())
+    left, right = st.columns([1.2, 1])
 
-        description = st.text_input(
-            "Description",
-            placeholder="Example: Dinner at restaurant"
-        )
+    with left:
+        expense_date = st.date_input("📅 Expense Date", value=date.today(), key=f"d_{n}")
+        description = st.text_input("📝 Description",
+                                    placeholder="Example: Dinner at restaurant", key=f"desc_{n}")
+        amount = st.number_input("💵 Amount (Rs.)", min_value=0.0, step=100.0, key=f"amt_{n}")
+        category_option = st.selectbox("🏷️ Category", ["✨ AI Auto Detect"] + CATEGORIES,
+                                       key=f"cat_{n}")
 
-        amount = st.number_input(
-            "Amount (Rs.)",
-            min_value=0.0,
-            step=100.0
-        )
+    with right:
+        st.markdown("##### 🤖 Live AI Preview")
+        if description.strip():
+            if category_option == "✨ AI Auto Detect":
+                cat, conf, err = classify_expense_description(description)
+                if err:
+                    st.warning(err)
+                else:
+                    src = "Keyword match" if conf < 0 else f"Confidence {conf:.0%}"
+                    st.markdown(
+                        f'<div class="kpi good"><div class="icon">{CATEGORY_ICONS[cat]}</div>'
+                        f'<div class="label">Predicted Category</div>'
+                        f'<div class="value">{cat}</div><div class="sub">{src}</div></div>',
+                        unsafe_allow_html=True,
+                    )
+            else:
+                st.info(f"Manual category: {CATEGORY_ICONS[category_option]} {category_option}")
 
-        category_option = st.selectbox(
-            "Category",
-            ["AI Auto Detect"] + CATEGORIES
-        )
+            if amount > 0:
+                chk_cat = category_option if category_option != "✨ AI Auto Detect" \
+                    else (classify_expense_description(description)[0] or "Miscellaneous")
+                status = get_anomaly_status(amount, chk_cat)
+                chip = {"Anomaly": "red", "Normal": "green"}.get(status, "")
+                st.markdown(f'<span class="chip {chip}">Anomaly check: {status}</span>',
+                            unsafe_allow_html=True)
+        else:
+            st.caption("Type a description to see the AI category prediction here.")
 
-        submitted = st.form_submit_button(
-            "Save Expense",
-            use_container_width=True
-        )
+        st.markdown("##### ⚡ Quick Add")
+        quick = {"🍔 Lunch": "Lunch", "🚕 Taxi": "Taxi fare", "⛽ Petrol": "Petrol",
+                 "🛒 Groceries": "Groceries"}
+        qcols = st.columns(2)
+        for i, (lbl, text) in enumerate(quick.items()):
+            if qcols[i % 2].button(lbl, key=f"q_{i}_{n}", use_container_width=True):
+                st.session_state[f"desc_{n}"] = text
+                st.rerun()
 
-    if submitted:
-
+    if st.button("💾 Save Expense", use_container_width=True, type="primary"):
         if not description.strip():
             st.error("Please enter an expense description.")
-
         elif amount <= 0:
             st.error("Amount must be greater than zero.")
-
-        elif category_option == "AI Auto Detect":
-            category, confidence, error_message = (
-                classify_expense_description(description)
-            )
-
-            if error_message:
-                st.error(error_message)
-                st.info(
-                    "Try a clear expense description such as 'Bought groceries', "
-                    "'Paid electricity bill', or 'Taxi fare'. You can also "
-                    "select a category manually."
-                )
-                st.stop()
+        else:
+            if category_option == "✨ AI Auto Detect":
+                category, confidence, error_message = classify_expense_description(description)
+                if error_message:
+                    st.error(error_message)
+                    st.info("Try a clear description such as 'Bought groceries', "
+                            "'Paid electricity bill', or select a category manually.")
+                    st.stop()
+            else:
+                category = category_option
 
             add_expense(expense_date, description.strip(), category, amount)
-            if confidence < 0:
-                st.success(
-                    f"Expense saved! Category: {category} "
-                    "(matched using common expense keywords)"
-                )
-            else:
-                st.success(
-                    f"Expense saved! Category: {category} "
-                    f"(ML model confidence: {confidence:.1%})"
-                )
+            st.session_state["form_n"] = n + 1  # resets the form fields
+            st.balloons()
+            flash(f"Expense saved! Category: {CATEGORY_ICONS[category]} {category}")
             st.rerun()
 
-        else:
-            # A category explicitly selected by the user is accepted.
-            add_expense(
-                expense_date,
-                description.strip(),
-                category_option,
-                amount
-            )
-            st.success(f"Expense saved! Category: {category_option}")
-            st.rerun()
+# =====================================================
+# 11. MANAGE EXPENSES
+# =====================================================
 
 elif page == "Manage Expenses":
 
-    show_page_header(
-        "Manage Expenses",
-        "Edit or delete your personal expense records"
-    )
+    show_page_header("Manage Expenses", "Search, filter, edit or delete your expense records")
 
     if personal_df.empty:
-
         st.info("No expenses available. Add an expense first.")
-
     else:
-
-        selected_month = st.selectbox(
-            "Filter by Month",
-            available_months(),
-            format_func=month_label
-        )
+        f1, f2, f3 = st.columns([1, 1, 1.4])
+        with f1:
+            selected_month = month_selector("Month")
+        with f2:
+            cat_filter = st.multiselect("Category", CATEGORIES)
+        with f3:
+            search = st.text_input("🔍 Search description")
 
         month_df = get_month_data(selected_month)
+        if cat_filter:
+            month_df = month_df[month_df["category"].isin(cat_filter)]
+        if search.strip():
+            month_df = month_df[month_df["description"].str.contains(search.strip(), case=False, na=False)]
 
         if month_df.empty:
-
-            st.info("No expenses found in this month.")
-
+            st.info("No expenses found with these filters.")
         else:
-
-            st.subheader("All Expenses")
-
-            display_df = month_df.copy()
-
-            display_df["date"] = display_df["date"].dt.strftime("%Y-%m-%d")
+            st.caption(f"{len(month_df)} records • Total {format_money(month_df['amount'].sum())}")
 
             st.dataframe(
-                display_df[
-                    ["date", "description", "category", "amount"]
-                ],
-                use_container_width=True,
-                hide_index=True
+                month_df[["date", "description", "category", "amount", "anomaly_status"]],
+                use_container_width=True, hide_index=True,
+                column_config={
+                    "date": st.column_config.DateColumn("Date", format="DD MMM YYYY"),
+                    "amount": st.column_config.NumberColumn("Amount", format="Rs. %.2f"),
+                    "anomaly_status": "AI Status",
+                },
             )
 
             st.divider()
-
-            # UPDATE EXPENSE
-
-            st.subheader("✏️ Update Expense")
 
             expense_options = {}
-
             for _, row in month_df.iterrows():
-
-                label = (
-                    f"{row['date'].strftime('%Y-%m-%d')} | "
-                    f"{row['description']} | "
-                    f"Rs. {row['amount']:,.2f}"
-                )
-
+                label = (f"{row['date'].strftime('%Y-%m-%d')} | {row['description']} | "
+                         f"Rs. {row['amount']:,.2f}")
                 expense_options[label] = row["id"]
 
-            selected_label = st.selectbox(
-                "Select Expense to Update",
-                list(expense_options.keys())
-            )
-
+            selected_label = st.selectbox("Select an expense to edit or delete",
+                                          list(expense_options.keys()))
             selected_id = expense_options[selected_label]
+            selected_row = month_df[month_df["id"].astype(str) == str(selected_id)].iloc[0]
 
-            selected_row = month_df[
-                month_df["id"].astype(str) == str(selected_id)
-            ].iloc[0]
+            tab_edit, tab_del = st.tabs(["✏️ Update", "🗑️ Delete"])
 
-            with st.form("update_expense_form"):
+            with tab_edit:
+                with st.form("update_expense_form"):
+                    c1, c2 = st.columns(2)
+                    updated_date = c1.date_input("Date", value=selected_row["date"].date())
+                    updated_amount = c2.number_input("Amount", min_value=0.01,
+                                                     value=float(selected_row["amount"]), step=100.0)
+                    updated_description = st.text_input("Description",
+                                                        value=str(selected_row["description"]))
+                    current_category = selected_row["category"]
+                    idx = CATEGORIES.index(current_category) if current_category in CATEGORIES else 0
+                    updated_category = st.selectbox("Category", CATEGORIES, index=idx)
 
-                updated_date = st.date_input(
-                    "Update Date",
-                    value=selected_row["date"].date()
-                )
+                    if st.form_submit_button("💾 Save Changes", use_container_width=True):
+                        if not updated_description.strip():
+                            st.error("Description cannot be empty.")
+                        else:
+                            ok = db_update_expense(
+                                selected_id, updated_date.strftime("%Y-%m-%d"),
+                                updated_description.strip(), updated_category,
+                                float(updated_amount),
+                                get_anomaly_status(updated_amount, updated_category),
+                            )
+                            if not ok:
+                                st.error("Expense could not be updated. Please try again.")
+                                st.stop()
+                            flash("Expense updated successfully!")
+                            st.rerun()
 
-                updated_description = st.text_input(
-                    "Update Description",
-                    value=str(selected_row["description"])
-                )
-
-                current_category = selected_row["category"]
-
-                category_index = (
-                    CATEGORIES.index(current_category)
-                    if current_category in CATEGORIES else 0
-                )
-
-                updated_category = st.selectbox(
-                    "Update Category",
-                    CATEGORIES,
-                    index=category_index
-                )
-
-                updated_amount = st.number_input(
-                    "Update Amount",
-                    min_value=0.01,
-                    value=float(selected_row["amount"]),
-                    step=100.0
-                )
-
-                update_button = st.form_submit_button(
-                    "Save Changes",
-                    use_container_width=True
-                )
-
-                if update_button:
-
-                    if not updated_description.strip():
-
-                        st.error("Description cannot be empty.")
-
-                    else:
-
-                        updated = db_update_expense(
-                            selected_id,
-                            updated_date.strftime("%Y-%m-%d"),
-                            updated_description.strip(),
-                            updated_category,
-                            float(updated_amount),
-                            get_anomaly_status(updated_amount, updated_category)
-                        )
-
-                        if not updated:
-                            st.error("Expense could not be updated. Please try again.")
-                            st.stop()
-
-                        personal_df = load_expenses()
-
-                        st.success("Expense updated successfully!")
-
-                        st.rerun()
-
-            st.divider()
-
-            # DELETE EXPENSE
-
-            st.subheader("🗑️ Delete Expense")
-
-            confirm_delete = st.checkbox(
-                "I confirm that I want to permanently delete the selected expense.",
-                key="confirm_single_delete"
-            )
-
-            if st.button(
-                "Delete Selected Expense",
-                disabled=not confirm_delete,
-                type="primary"
-            ):
-
-                deleted = db_delete_expense(selected_id)
-
-                if not deleted:
-                    st.error("Expense could not be deleted. Please try again.")
-                    st.stop()
-
-                personal_df = load_expenses()
-
-                st.success("Expense deleted successfully!")
-
-                st.rerun()
+            with tab_del:
+                st.warning("This action cannot be undone.")
+                confirm_delete = st.checkbox("I confirm that I want to permanently delete this expense.",
+                                             key="confirm_single_delete")
+                if st.button("🗑️ Delete Selected Expense", disabled=not confirm_delete, type="primary"):
+                    if not db_delete_expense(selected_id):
+                        st.error("Expense could not be deleted. Please try again.")
+                        st.stop()
+                    flash("Expense deleted successfully!")
+                    st.rerun()
 
 # =====================================================
-# 13. EXPENSE ANALYTICS
+# 12. EXPENSE ANALYTICS
 # =====================================================
 
 elif page == "Expense Analytics":
 
-    show_page_header(
-        "Expense Analytics",
-        "Analyze your personal spending patterns"
-    )
+    show_page_header("Expense Analytics", "Explore your spending patterns in depth")
 
     if personal_df.empty:
-
         st.info("Add personal expenses to see analytics.")
-
     else:
-
-        selected_month = st.selectbox(
-            "Select Month",
-            available_months(),
-            format_func=month_label
-        )
-
+        selected_month = month_selector()
         month_df = get_month_data(selected_month)
 
         if month_df.empty:
-
             st.info("No data available for this month.")
-
         else:
+            c1, c2, c3, c4 = st.columns(4)
+            with c1:
+                kpi("Total Expenses", format_money(month_df["amount"].sum()), icon="💰")
+            with c2:
+                kpi("Average Expense", format_money(month_df["amount"].mean()), icon="📏")
+            with c3:
+                kpi("Highest Expense", format_money(month_df["amount"].max()), icon="🔺")
+            with c4:
+                top_cat = month_df.groupby("category")["amount"].sum().idxmax()
+                kpi("Top Category", top_cat, icon=CATEGORY_ICONS.get(top_cat, "🏷️"))
 
-            col1, col2, col3 = st.columns(3)
+            st.write("")
+            t1, t2, t3, t4 = st.tabs(["🏷️ Categories", "📈 Trends", "🗓️ Weekdays", "📋 History"])
 
-            col1.metric(
-                "Total Expenses",
-                format_money(month_df["amount"].sum())
-            )
+            with t1:
+                col1, col2 = st.columns(2)
+                with col1:
+                    fig = px.treemap(month_df, path=["category", "description"],
+                                     values="amount", title="Spending Treemap")
+                    st.plotly_chart(style_fig(fig, 450), use_container_width=True)
+                with col2:
+                    fig = px.box(month_df, x="category", y="amount", color="category",
+                                 points="all", title="Amount Distribution by Category")
+                    fig.update_layout(showlegend=False)
+                    st.plotly_chart(style_fig(fig, 450), use_container_width=True)
 
-            col2.metric(
-                "Average Expense",
-                format_money(month_df["amount"].mean())
-            )
+            with t2:
+                trend = month_df.sort_values("date")
+                fig = px.scatter(trend, x="date", y="amount", color="category",
+                                 size="amount", hover_data=["description"],
+                                 title="All Transactions Over Time")
+                st.plotly_chart(style_fig(fig, 430), use_container_width=True)
 
-            col3.metric(
-                "Highest Expense",
-                format_money(month_df["amount"].max())
-            )
+            with t3:
+                wd = month_df.copy()
+                wd["weekday"] = wd["date"].dt.day_name()
+                order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+                agg = wd.groupby("weekday")["amount"].sum().reindex(order).fillna(0).reset_index()
+                fig = px.bar(agg, x="weekday", y="amount", color="amount",
+                             color_continuous_scale="Purples", title="Spending by Day of Week")
+                st.plotly_chart(style_fig(fig), use_container_width=True)
 
-            st.subheader("Category-wise Analysis")
-
-            category_data = (
-                month_df.groupby("category")["amount"]
-                .sum()
-                .sort_values(ascending=False)
-            )
-
-            st.bar_chart(category_data)
-
-            st.subheader("Expense History")
-
-            st.dataframe(
-                month_df[
-                    ["date", "description", "category", "amount"]
-                ].sort_values("date", ascending=False),
-                use_container_width=True,
-                hide_index=True
-            )
-
-            csv_data = month_df.to_csv(index=False).encode("utf-8")
-
-            st.download_button(
-                "Download Monthly Expenses CSV",
-                csv_data,
-                file_name=f"expenses_{selected_month}.csv",
-                mime="text/csv"
-            )
+            with t4:
+                st.dataframe(
+                    month_df[["date", "description", "category", "amount"]].sort_values("date", ascending=False),
+                    use_container_width=True, hide_index=True,
+                    column_config={
+                        "date": st.column_config.DateColumn("Date", format="DD MMM YYYY"),
+                        "amount": st.column_config.NumberColumn("Amount", format="Rs. %.2f"),
+                    },
+                )
+                st.download_button(
+                    "⬇️ Download Monthly Expenses CSV",
+                    month_df.to_csv(index=False).encode("utf-8"),
+                    file_name=f"expenses_{selected_month}.csv", mime="text/csv",
+                )
 
 # =====================================================
-# 14. AI CLASSIFICATION
+# 13. AI CLASSIFICATION
 # =====================================================
 
 elif page == "AI Classification":
 
-    show_page_header(
-        "AI Expense Classification",
-        "Predict an expense category using Machine Learning"
-    )
+    show_page_header("AI Expense Classification", "Predict an expense category using Machine Learning")
 
     if classifier is None:
         st.error("Classification model not found. Check models folder.")
-
     else:
-        description = st.text_input(
-            "Enter Expense Description",
-            placeholder="Example: Bought groceries from supermarket"
-        )
+        st.markdown("**Try an example:**")
+        examples = ["Bought groceries from supermarket", "Paid electricity bill",
+                    "Taxi fare to office", "Doctor consultation fee", "Netflix subscription"]
+        ecols = st.columns(len(examples))
+        for i, ex in enumerate(examples):
+            if ecols[i].button(ex, key=f"ex_{i}", use_container_width=True):
+                st.session_state["cls_text"] = ex
 
-        if st.button("Predict Category"):
+        description = st.text_input("Enter Expense Description",
+                                    key="cls_text",
+                                    placeholder="Example: Bought groceries from supermarket")
 
-            if not description.strip():
-                st.warning("Please enter a description.")
+        if description.strip():
+            prediction, confidence, error_message = classify_expense_description(description)
 
+            if error_message:
+                st.error(error_message)
+                st.caption("Try a clearer description or choose a category manually when adding an expense.")
+            elif confidence < 0:
+                st.success(f"{CATEGORY_ICONS[prediction]} Predicted Category: **{prediction}** — matched using common expense keywords")
+                st.caption("This is a keyword-rule match, not a probability from the Logistic Regression model.")
             else:
-                prediction, confidence, error_message = (
-                    classify_expense_description(description)
-                )
+                st.success(f"{CATEGORY_ICONS[prediction]} Predicted Category: **{prediction}** | ML confidence: {confidence:.1%}")
 
-                if error_message:
-                    st.error(error_message)
-                    st.caption(
-                        "Try a clearer expense description or choose a category "
-                        "manually when adding an expense."
-                    )
+                if hasattr(classifier, "predict_proba"):
+                    probs = classifier.predict_proba([description])[0]
+                    pdf = pd.DataFrame({"Category": classifier.classes_,
+                                        "Probability": probs * 100}).sort_values("Probability")
+                    fig = px.bar(pdf, x="Probability", y="Category", orientation="h",
+                                 color="Probability", color_continuous_scale="Viridis",
+                                 title="Model Prediction Probabilities (%)")
+                    st.plotly_chart(style_fig(fig, 420), use_container_width=True)
+        else:
+            st.caption("Type a description or click an example — the prediction appears instantly.")
 
-                else:
-                    if confidence < 0:
-                        st.success(
-                            f"Predicted Category: {prediction} "
-                            "| Matched using common expense keywords"
-                        )
-                        st.caption(
-                            "This is a keyword-rule match, not a probability "
-                            "generated by the Logistic Regression model."
-                        )
-                    else:
-                        st.success(
-                            f"Predicted Category: {prediction} "
-                            f"| ML model confidence: {confidence:.1%}"
-                        )
-
-                        if hasattr(classifier, "predict_proba"):
-                            probabilities = classifier.predict_proba([description])[0]
-
-                            probability_df = pd.DataFrame({
-                                "Category": classifier.classes_,
-                                "Probability": probabilities
-                            }).sort_values(
-                                "Probability", ascending=False
-                            )
-
-                            probability_df["Probability"] *= 100
-                            st.subheader("Model Prediction Probabilities")
-                            st.bar_chart(
-                                probability_df.set_index("Category")
-                            )
+# =====================================================
+# 14. ANOMALY DETECTION
+# =====================================================
 
 elif page == "Anomaly Detection":
 
-    show_page_header(
-        "AI Anomaly Detection",
-        "Identify unusual spending patterns in your expenses"
-    )
+    show_page_header("AI Anomaly Detection", "Identify unusual spending patterns in your expenses")
 
     if anomaly_model is None:
-
         st.error("Anomaly model not found. Check models folder.")
-
     else:
+        tab_a, tab_b = st.tabs(["🔎 Detected Anomalies", "🧪 Test an Expense"])
 
-        if personal_df.empty:
-
-            st.info("Add personal expenses to analyze unusual spending.")
-
-        else:
-
-            anomaly_df = personal_df[
-                personal_df["anomaly_status"] == "Anomaly"
-            ]
-
-            normal_df = personal_df[
-                personal_df["anomaly_status"] == "Normal"
-            ]
-
-            col1, col2, col3 = st.columns(3)
-
-            col1.metric("Total Transactions", len(personal_df))
-            col2.metric("Normal", len(normal_df))
-            col3.metric("Anomalies", len(anomaly_df))
-
-            st.subheader("Unusual Expenses")
-
-            if anomaly_df.empty:
-
-                st.success("No unusual expenses detected.")
-
+        with tab_a:
+            if personal_df.empty:
+                st.info("Add personal expenses to analyze unusual spending.")
             else:
+                anomaly_df = personal_df[personal_df["anomaly_status"] == "Anomaly"]
+                normal_df = personal_df[personal_df["anomaly_status"] == "Normal"]
 
-                st.warning(
-                    "An anomaly means an unusual pattern, not confirmed fraud."
-                )
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    kpi("Total Transactions", len(personal_df), icon="🧾")
+                with c2:
+                    kpi("Normal", len(normal_df), icon="✅", tone="good")
+                with c3:
+                    kpi("Anomalies", len(anomaly_df), icon="🚨", tone="bad" if len(anomaly_df) else "")
 
-                st.dataframe(
-                    anomaly_df[
-                        ["date", "description", "category", "amount"]
-                    ],
-                    use_container_width=True,
-                    hide_index=True
-                )
+                st.write("")
+                plot_df = personal_df[personal_df["anomaly_status"].isin(["Normal", "Anomaly"])]
+                if not plot_df.empty:
+                    fig = px.scatter(
+                        plot_df, x="date", y="amount", color="anomaly_status",
+                        color_discrete_map={"Normal": "#34d399", "Anomaly": "#fb7185"},
+                        hover_data=["description", "category"],
+                        title="Normal vs Anomalous Expenses",
+                    )
+                    fig.update_traces(marker=dict(size=11, line=dict(width=1, color="#0b1120")))
+                    st.plotly_chart(style_fig(fig, 420), use_container_width=True)
 
-        st.divider()
-
-        st.subheader("Test an Expense")
-
-        with st.form("anomaly_test_form"):
-
-            test_amount = st.number_input(
-                "Amount",
-                min_value=0.01,
-                value=1000.0
-            )
-
-            test_category = st.selectbox(
-                "Category",
-                CATEGORIES
-            )
-
-            test_button = st.form_submit_button("Check Expense")
-
-            if test_button:
-
-                result = get_anomaly_status(
-                    test_amount,
-                    test_category
-                )
-
-                if result == "Anomaly":
-                    st.warning("AI detected an unusual expense.")
-
-                elif result == "Normal":
-                    st.success("AI classified this expense as normal.")
-
+                if anomaly_df.empty:
+                    st.success("No unusual expenses detected.")
                 else:
-                    st.error("Could not check this expense.")
+                    st.warning("An anomaly means an unusual pattern, not confirmed fraud.")
+                    st.dataframe(
+                        anomaly_df[["date", "description", "category", "amount"]],
+                        use_container_width=True, hide_index=True,
+                        column_config={
+                            "date": st.column_config.DateColumn("Date", format="DD MMM YYYY"),
+                            "amount": st.column_config.NumberColumn("Amount", format="Rs. %.2f"),
+                        },
+                    )
+
+        with tab_b:
+            col1, col2 = st.columns(2)
+            test_amount = col1.number_input("Amount", min_value=0.01, value=1000.0, step=100.0)
+            test_category = col2.selectbox("Category", CATEGORIES)
+
+            # Updates instantly as the inputs change
+            result = get_anomaly_status(test_amount, test_category)
+            if result == "Anomaly":
+                st.warning("🚨 AI detected an unusual expense.")
+            elif result == "Normal":
+                st.success("✅ AI classified this expense as normal.")
+            else:
+                st.error("Could not check this expense.")
 
 # =====================================================
-# 16. FUTURE PREDICTION
+# 15. FUTURE PREDICTION
 # =====================================================
-
-
 
 elif page == "Future Prediction":
 
-    show_page_header(
-        "2027 Expense Prediction",
-        "Dynamic AI forecasting based on your personal expenses"
-    )
+    show_page_header("2027 Expense Prediction", "Dynamic AI forecasting based on your personal expenses")
 
     try:
-
-        # =====================================
-        # 1. LOAD PERSONAL EXPENSES FROM SQLITE
-        # =====================================
-
         personal_expenses = get_all_expenses()
 
         if not personal_expenses:
-
-            st.warning(
-                "No personal expenses found. "
-                "Please add expenses to generate a prediction."
-            )
-
+            st.warning("No personal expenses found. Please add expenses to generate a prediction.")
         else:
-
             expense_df = pd.DataFrame(personal_expenses)
-
-            expense_df["date"] = pd.to_datetime(
-                expense_df["date"],
-                errors="coerce"
-            )
-
-            expense_df["amount"] = pd.to_numeric(
-                expense_df["amount"],
-                errors="coerce"
-            )
-
-            expense_df = expense_df.dropna(
-                subset=["date", "amount"]
-            )
-
-            expense_df = expense_df[
-                expense_df["amount"] >= 0
-            ].copy()
+            expense_df["date"] = pd.to_datetime(expense_df["date"], errors="coerce")
+            expense_df["amount"] = pd.to_numeric(expense_df["amount"], errors="coerce")
+            expense_df = expense_df.dropna(subset=["date", "amount"])
+            expense_df = expense_df[expense_df["amount"] >= 0].copy()
 
             if expense_df.empty:
-
-                st.warning(
-                    "No valid personal expense records available."
-                )
-
+                st.warning("No valid personal expense records available.")
             else:
+                expense_df["month"] = expense_df["date"].dt.to_period("M").astype(str)
+                monthly_df = (expense_df.groupby("month")["amount"].sum()
+                              .reset_index().sort_values("month"))
+                monthly_df["month_number"] = pd.PeriodIndex(monthly_df["month"], freq="M").asi8
 
-                # =====================================
-                # 2. MONTHLY PERSONAL EXPENSES
-                # =====================================
-
-                expense_df["month"] = (
-                    expense_df["date"]
-                    .dt.to_period("M")
-                    .astype(str)
-                )
-
-                monthly_df = (
-                    expense_df.groupby("month")["amount"]
-                    .sum()
-                    .reset_index()
-                    .sort_values("month")
-                )
-
-                monthly_df["month_number"] = (
-                    pd.PeriodIndex(
-                        monthly_df["month"],
-                        freq="M"
-                    ).asi8
-                )
-
-                # =====================================
-                # 3. DYNAMIC LINEAR REGRESSION
-                # =====================================
-
-                x = monthly_df["month_number"].to_numpy(
-                    dtype=float
-                )
-
-                y = monthly_df["amount"].to_numpy(
-                    dtype=float
-                )
+                x = monthly_df["month_number"].to_numpy(dtype=float)
+                y = monthly_df["amount"].to_numpy(dtype=float)
 
                 if len(monthly_df) >= 2:
-
-                    slope, intercept = np.polyfit(
-                        x,
-                        y,
-                        1
-                    )
-
+                    slope, intercept = np.polyfit(x, y, 1)
                     model_type = "Linear Regression"
-
                 else:
-
-                    slope = 0
-                    intercept = float(y.mean())
-
+                    slope, intercept = 0, float(y.mean())
                     model_type = "Average Spending"
 
-                # =====================================
-                # 4. GENERATE 2027 FORECAST
-                # =====================================
-
-                forecast_months = pd.date_range(
-                    start="2027-01-01",
-                    end="2027-12-01",
-                    freq="MS"
-                )
-
-                forecast_df = pd.DataFrame({
-                    "month": forecast_months.strftime("%Y-%m")
-                })
-
-                forecast_df["month_number"] = (
-                    forecast_months.to_period("M").asi8
-                )
-
+                forecast_months = pd.date_range("2027-01-01", "2027-12-01", freq="MS")
+                forecast_df = pd.DataFrame({"month": forecast_months.strftime("%Y-%m")})
+                forecast_df["month_number"] = forecast_months.to_period("M").asi8
                 forecast_df["predicted_amount"] = (
-                    slope * forecast_df["month_number"]
-                    + intercept
+                    slope * forecast_df["month_number"] + intercept
                 ).clip(lower=0)
 
-                # =====================================
-                # 5. FORECAST INFORMATION
-                # =====================================
-
-                st.info(
-                    "Forecasts are recalculated directly from "
-                    "your personal SQLite expense records. "
-                    "Adding, editing or deleting expenses "
-                    "automatically updates the prediction."
-                )
-
-                st.caption(
-                    f"Model: {model_type} | "
-                    f"Personal expense records: {len(expense_df)} | "
-                    f"Months with data: {len(monthly_df)}"
-                )
+                st.info("Forecasts are recalculated from your SQLite expense records. "
+                        "Adding, editing or deleting expenses updates the prediction automatically.")
+                st.caption(f"Model: {model_type} | Records: {len(expense_df)} | "
+                           f"Months with data: {len(monthly_df)}")
 
                 if len(monthly_df) < 3:
+                    st.warning("Limited history available. Prediction is experimental and may "
+                               "change significantly when more expenses are added.")
 
-                    st.warning(
-                        "Limited personal history is available. "
-                        "Prediction is experimental and may change "
-                        "significantly when more expenses are added."
-                    )
+                total_p = forecast_df["predicted_amount"].sum()
+                avg_p = forecast_df["predicted_amount"].mean()
+                high_p = forecast_df["predicted_amount"].max()
+                low_p = forecast_df["predicted_amount"].min()
 
-                # =====================================
-                # 6. 2027 SUMMARY
-                # =====================================
+                c1, c2, c3, c4 = st.columns(4)
+                with c1:
+                    kpi("Total Predicted", format_money(total_p), "Year 2027", "📆")
+                with c2:
+                    kpi("Monthly Average", format_money(avg_p), icon="📊")
+                with c3:
+                    kpi("Highest Month", format_money(high_p), icon="🔺", tone="bad")
+                with c4:
+                    kpi("Lowest Month", format_money(low_p), icon="🔻", tone="good")
 
-                st.subheader("2027 Financial Forecast")
+                st.write("")
+                t1, t2, t3 = st.tabs(["📈 Forecast", "🎯 Budget vs Prediction", "📋 Details"])
 
-                total_prediction = forecast_df[
-                    "predicted_amount"
-                ].sum()
+                with t1:
+                    fig = go.Figure()
+                    fig.add_scatter(x=monthly_df["month"], y=monthly_df["amount"],
+                                    name="Actual", mode="lines+markers",
+                                    line=dict(color="#22d3ee", width=3))
+                    fig.add_scatter(x=forecast_df["month"], y=forecast_df["predicted_amount"],
+                                    name="Forecast", mode="lines+markers",
+                                    line=dict(color="#a78bfa", width=3, dash="dash"),
+                                    fill="tozeroy", fillcolor="rgba(167,139,250,.12)")
+                    fig.update_layout(title="Actual vs Forecast Monthly Expenses",
+                                      hovermode="x unified")
+                    st.plotly_chart(style_fig(fig, 440), use_container_width=True)
 
-                average_prediction = forecast_df[
-                    "predicted_amount"
-                ].mean()
-
-                highest_prediction = forecast_df[
-                    "predicted_amount"
-                ].max()
-
-                lowest_prediction = forecast_df[
-                    "predicted_amount"
-                ].min()
-
-                col1, col2 = st.columns(2)
-
-                with col1:
-
-                    st.metric(
-                        "Total Predicted Expenses",
-                        format_money(total_prediction)
-                    )
-
-                with col2:
-
-                    st.metric(
-                        "Average Monthly Expense",
-                        format_money(average_prediction)
-                    )
-
-                col3, col4 = st.columns(2)
-
-                with col3:
-
-                    st.metric(
-                        "Highest Monthly Prediction",
-                        format_money(highest_prediction)
-                    )
-
-                with col4:
-
-                    st.metric(
-                        "Lowest Monthly Prediction",
-                        format_money(lowest_prediction)
-                    )
-
-                st.divider()
-
-                # =====================================
-                # 7. MONTHLY FORECAST CHART
-                # =====================================
-
-                st.subheader("Monthly Expense Forecast - 2027")
-
-                chart_df = forecast_df[
-                    ["month", "predicted_amount"]
-                ].copy()
-
-                chart_df = chart_df.set_index("month")
-
-                st.bar_chart(
-                    chart_df,
-                    y="predicted_amount",
-                    use_container_width=True
-                )
-
-                st.divider()
-
-                # =====================================
-                # 8. FORECAST DETAILS TABLE
-                # =====================================
-
-                st.subheader("2027 Monthly Prediction Details")
-
-                display_df = forecast_df.copy()
-
-                display_df["predicted_amount"] = (
-                    display_df["predicted_amount"].apply(
-                        lambda amount: f"Rs. {amount:,.2f}"
-                    )
-                )
-
-                display_df = display_df.rename(columns={
-                    "month": "Month",
-                    "month_number": "Month Number",
-                    "predicted_amount": "Predicted Expense"
-                })
-
-                st.dataframe(
-                    display_df,
-                    use_container_width=True,
-                    hide_index=True
-                )
-
-
-                # =====================================
-                # 8.1 BUDGET VS AI PREDICTION
-                # =====================================
-
-                st.divider()
-
-                st.subheader("Monthly Budget vs AI Prediction")
-
-                budget_records = get_all_budgets()
-
-                budget_df = pd.DataFrame(budget_records)
-
-                if not budget_df.empty:
-
-                    budget_df["total"] = pd.to_numeric(
-                        budget_df["total"],
-                        errors="coerce"
-                    ).fillna(0)
-
-                    budget_lookup = dict(
-                        zip(
-                            budget_df["month"],
-                            budget_df["total"]
-                        )
-                    )
-
-                else:
-
-                    budget_lookup = {}
-
-                comparison_df = forecast_df[
-                    ["month", "predicted_amount"]
-                ].copy()
-
-                comparison_df["monthly_budget"] = (
-                    comparison_df["month"]
-                    .map(budget_lookup)
-                    .fillna(0)
-                )
-
-                comparison_df["difference"] = (
-                    comparison_df["monthly_budget"]
-                    - comparison_df["predicted_amount"]
-                )
-
+                budget_lookup = {r["month"]: float(r["total"] or 0) for r in get_all_budgets()}
+                comparison_df = forecast_df[["month", "predicted_amount"]].copy()
+                comparison_df["monthly_budget"] = comparison_df["month"].map(budget_lookup).fillna(0)
+                comparison_df["difference"] = comparison_df["monthly_budget"] - comparison_df["predicted_amount"]
                 comparison_df["status"] = np.where(
-                    comparison_df["monthly_budget"] <= 0,
-                    "Budget Not Set",
-                    np.where(
-                        comparison_df["difference"] >= 0,
-                        "Within Budget",
-                        "Over Budget"
-                    )
+                    comparison_df["monthly_budget"] <= 0, "Budget Not Set",
+                    np.where(comparison_df["difference"] >= 0, "Within Budget", "Over Budget"),
                 )
 
-                comparison_display = comparison_df.copy()
+                with t2:
+                    fig = go.Figure()
+                    fig.add_bar(x=comparison_df["month"], y=comparison_df["monthly_budget"],
+                                name="Budget", marker_color="#6366f1")
+                    fig.add_bar(x=comparison_df["month"], y=comparison_df["predicted_amount"],
+                                name="AI Prediction", marker_color="#f472b6")
+                    fig.update_layout(barmode="group", title="Monthly Budget vs AI Prediction")
+                    st.plotly_chart(style_fig(fig, 420), use_container_width=True)
 
-                for column in [
-                    "predicted_amount",
-                    "monthly_budget",
-                    "difference"
-                ]:
+                    over = comparison_df[comparison_df["status"] == "Over Budget"]
+                    if not over.empty:
+                        st.warning(f"AI predicts expenses above budget in {len(over)} month(s).")
+                    else:
+                        st.success("No budget exceedance predicted for months with a configured budget.")
+                    st.caption("Budget changes affect this comparison only. Predictions are "
+                               "calculated separately from actual expense records.")
 
-                    comparison_display[column] = (
-                        comparison_display[column].apply(
-                            lambda amount: f"Rs. {amount:,.2f}"
-                        )
-                    )
-
-                comparison_display = comparison_display.rename(
-                    columns={
-                        "month": "Month",
-                        "predicted_amount": "AI Predicted Expense",
-                        "monthly_budget": "Monthly Budget",
-                        "difference": "Remaining Budget",
-                        "status": "Budget Status"
-                    }
-                )
-
-                st.dataframe(
-                    comparison_display,
-                    use_container_width=True,
-                    hide_index=True
-                )
-
-                over_budget = comparison_df[
-                    comparison_df["status"] == "Over Budget"
-                ]
-
-                if not over_budget.empty:
-
-                    st.warning(
-                        f"AI predicts expenses above budget in "
-                        f"{len(over_budget)} month(s)."
-                    )
-
-                else:
-
-                    st.success(
-                        "No budget exceedance predicted for months "
-                        "with a configured budget."
-                    )
-
-                st.caption(
-                    "Budget changes affect this comparison only. "
-                    "AI expense predictions are calculated separately "
-                    "from actual expense records."
-                )
-
-
-                # =====================================
-                # 9. DOWNLOAD FORECAST
-                # =====================================
-
-                csv_data = forecast_df.to_csv(
-                    index=False
-                ).encode("utf-8")
-
-                st.download_button(
-                    "Download 2027 Forecast CSV",
-                    data=csv_data,
-                    file_name="personal_expense_forecast_2027.csv",
-                    mime="text/csv"
-                )
-
-                st.divider()
-
-                # =====================================
-                # 10. PERSONAL HISTORICAL EXPENSES
-                # =====================================
-
-                st.subheader("Your Historical Monthly Expenses")
-
-                historical_chart = monthly_df[
-                    ["month", "amount"]
-                ].copy()
-
-                historical_chart = historical_chart.set_index(
-                    "month"
-                )
-
-                st.line_chart(
-                    historical_chart,
-                    y="amount",
-                    use_container_width=True
-                )
-
-                st.caption(
-                    "Historical data is loaded from your personal "
-                    "SQLite database, not the original training CSV."
-                )
-
-                # =====================================
-                # 11. PERSONAL EXPENSE RECORDS
-                # =====================================
-
-                with st.expander("View Personal Expense Records"):
-
-                    records_df = expense_df[
-                        ["date", "description", "category", "amount"]
-                    ].copy()
-
-                    records_df["date"] = (
-                        records_df["date"].dt.strftime("%Y-%m-%d")
-                    )
-
+                with t3:
+                    disp = comparison_df.rename(columns={
+                        "month": "Month", "predicted_amount": "AI Predicted Expense",
+                        "monthly_budget": "Monthly Budget", "difference": "Remaining Budget",
+                        "status": "Budget Status",
+                    })
                     st.dataframe(
-                        records_df.sort_values(
-                            "date",
-                            ascending=False
-                        ),
-                        use_container_width=True,
-                        hide_index=True
+                        disp, use_container_width=True, hide_index=True,
+                        column_config={
+                            "AI Predicted Expense": st.column_config.NumberColumn(format="Rs. %.2f"),
+                            "Monthly Budget": st.column_config.NumberColumn(format="Rs. %.2f"),
+                            "Remaining Budget": st.column_config.NumberColumn(format="Rs. %.2f"),
+                        },
                     )
+                    st.download_button(
+                        "⬇️ Download 2027 Forecast CSV",
+                        forecast_df.to_csv(index=False).encode("utf-8"),
+                        file_name="personal_expense_forecast_2027.csv", mime="text/csv",
+                    )
+
+                    with st.expander("View Personal Expense Records"):
+                        rec = expense_df[["date", "description", "category", "amount"]].copy()
+                        st.dataframe(rec.sort_values("date", ascending=False),
+                                     use_container_width=True, hide_index=True)
 
     except Exception as error:
-
-        st.error(
-            f"Could not generate personal forecast: {error}"
-        )
-
-
+        st.error(f"Could not generate personal forecast: {error}")
 
 # =====================================================
-# 17. FOOTER
+# 16. FOOTER
 # =====================================================
 
 st.sidebar.divider()
-
-st.sidebar.caption(
-    "AI Expense Intelligence | Personal Finance System"
-)
+st.sidebar.caption("AI Expense Intelligence | Personal Finance System")
